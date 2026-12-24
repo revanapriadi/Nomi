@@ -1,10 +1,13 @@
+
 name: Build NOMI Finance APK
 
-# Jalan otomatis saat ada commit, atau manual: tab Actions > Build NOMI Finance APK > Run workflow
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    paths:
+      - 'NOMI-Finance-project.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: write
@@ -12,16 +15,25 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Ambil isi repository
+      - name: Ambil repository
         uses: actions/checkout@v4
 
-      - name: Ekstrak project dari ZIP (bila project diunggah sebagai NOMI-Finance-project.zip)
+      - name: Ekstrak ZIP terbaru
         run: |
-          if [ -f NOMI-Finance-project.zip ] && [ ! -d nomi-finance/android ]; then
-            unzip -q -o NOMI-Finance-project.zip
+          if [ ! -f NOMI-Finance-project.zip ]; then
+            echo "ZIP project tidak ditemukan!"
+            exit 1
           fi
-          test -d nomi-finance/android || { echo "Folder nomi-finance/android tidak ditemukan"; ls -la; exit 1; }
+
+          rm -rf nomi-finance
+          unzip -q -o NOMI-Finance-project.zip -d .
+
+          test -d nomi-finance/android || {
+            echo "Struktur project tidak valid!"
+            exit 1
+          }
 
       - name: Pasang JDK 17
         uses: actions/setup-java@v4
@@ -35,27 +47,27 @@ jobs:
           gradle-version: '8.5'
 
       - name: Terima lisensi Android SDK
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Build APK release (bertanda tangan)
+      - name: Build APK Release
         working-directory: nomi-finance/android
         run: gradle --no-daemon assembleRelease
 
-      - name: Salin hasil
+      - name: Salin APK
         run: |
           cp nomi-finance/android/app/build/outputs/apk/release/app-release.apk NOMI-Finance.apk
-          ls -la NOMI-Finance.apk
+          ls -lh NOMI-Finance.apk
 
-      - name: Simpan sebagai artifact
+      - name: Simpan APK
         uses: actions/upload-artifact@v4
         with:
           name: NOMI-Finance-APK
           path: NOMI-Finance.apk
 
-      - name: Terbitkan di halaman Releases (unduh APK langsung dari HP)
+      - name: Terbitkan Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
           name: NOMI Finance APK #${{ github.run_number }}
           files: NOMI-Finance.apk
-
